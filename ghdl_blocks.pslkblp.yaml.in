@@ -1,0 +1,71 @@
+pluginName: ghdl_blocks
+pluginType: coreBlockLibrary
+blockType: GHDL
+version: @PROJECT_VERSION@
+dependsOn:
+  - name: BlockTypesGHDL
+    version: @PROJECT_VERSION@
+blockLibraries:
+  - name: GHDLBlocks
+    blockTypes:
+      - name: GHDL
+        configurationValues:
+          - name: SimulationExecutable
+            defaultValue: ""
+            type: string
+          - name: SimulationArguments
+            defaultValue: []
+            type: string[]
+          - name: TopEntity
+            defaultValue: ""
+            type: string
+          - name: ClockPort
+            defaultValue: clk
+            type: string
+          - name: ResetPort
+            defaultValue: ""
+            type: string
+          - name: ResetActiveLevel
+            defaultValue: true
+            type: bool
+          - name: ResetCycles
+            defaultValue: 1
+            type: int
+          - name: BooleanInputs
+            defaultValue: []
+            type: string[]
+          - name: BooleanVectorInputs
+            defaultValue: []
+            type: string[]
+          - name: BooleanOutputs
+            defaultValue: []
+            type: string[]
+          - name: BooleanVectorOutputs
+            defaultValue: []
+            type: string[]
+          - name: VpiLibraryPath
+            defaultValue: ""
+            type: string
+          - name: SampleTime
+            defaultValue: -1
+            type: double
+        inputPortNumber: length(BooleanInputs) + length(BooleanVectorInputs)
+        outputPortNumber: length(BooleanOutputs) + length(BooleanVectorOutputs)
+        inputPortTypes:
+          0-length(BooleanInputs)-1:
+            port_category: FullySupportedSignalValue
+            inheritance_group: 0
+            signal_value_type: bool
+          others:
+            port_category: FullySupportedSignalValue
+            inheritance_group: 1
+            signal_value_type: matrix<bool>
+        outputPortTypes:
+          0-length(BooleanOutputs)-1:
+            port_category: FullySupportedSignalValue
+            inheritance_group: 0
+            signal_value_type: bool
+          others:
+            port_category: FullySupportedSignalValue
+            inheritance_group: 1
+            signal_value_type: matrix<bool>
