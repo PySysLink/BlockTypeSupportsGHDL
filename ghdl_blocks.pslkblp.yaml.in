@@ -12,7 +12,7 @@ blockLibraries:
         configurationValues:
           - name: SimulationExecutable
             defaultValue: ""
-            type: string
+            type: file
           - name: SimulationArguments
             defaultValue: []
             type: string[]
@@ -31,6 +31,7 @@ blockLibraries:
           - name: ResetCycles
             defaultValue: 1
             type: int
+            min: 0
           - name: BooleanInputs
             defaultValue: []
             type: string[]
@@ -45,7 +46,7 @@ blockLibraries:
             type: string[]
           - name: VpiLibraryPath
             defaultValue: ""
-            type: string
+            type: file
           - name: SampleTime
             defaultValue: -1
             type: double
