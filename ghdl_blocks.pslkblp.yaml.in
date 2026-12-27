@@ -38,10 +38,22 @@ blockLibraries:
           - name: BooleanVectorInputs
             defaultValue: []
             type: string[]
+          - name: UnsignedInputs
+            defaultValue: []
+            type: string[]
+          - name: SignedInputs
+            defaultValue: []
+            type: string[]
           - name: BooleanOutputs
             defaultValue: []
             type: string[]
           - name: BooleanVectorOutputs
+            defaultValue: []
+            type: string[]
+          - name: UnsignedOutputs
+            defaultValue: []
+            type: string[]
+          - name: SignedOutputs
             defaultValue: []
             type: string[]
           - name: VpiLibraryPath
@@ -50,23 +62,31 @@ blockLibraries:
           - name: SampleTime
             defaultValue: -1
             type: double
-        inputPortNumber: length(BooleanInputs) + length(BooleanVectorInputs)
-        outputPortNumber: length(BooleanOutputs) + length(BooleanVectorOutputs)
+        inputPortNumber: length(BooleanInputs) + length(BooleanVectorInputs) + length(UnsignedInputs) + length(SignedInputs)
+        outputPortNumber: length(BooleanOutputs) + length(BooleanVectorOutputs) + length(UnsignedOutputs) + length(SignedOutputs)
         inputPortTypes:
           0-length(BooleanInputs)-1:
             port_category: FullySupportedSignalValue
-            inheritance_group: 0
             signal_value_type: bool
+            inheritance_group: 0
+          length(BooleanInputs)-length(BooleanInputs)+length(BooleanVectorInputs)-1:
+            port_category: FullySupportedSignalValue
+            signal_value_type: matrix<bool>
+            inheritance_group: 1
           others:
             port_category: FullySupportedSignalValue
-            inheritance_group: 1
-            signal_value_type: matrix<bool>
+            signal_value_type: double
+            inheritance_group: 2
         outputPortTypes:
           0-length(BooleanOutputs)-1:
             port_category: FullySupportedSignalValue
-            inheritance_group: 0
             signal_value_type: bool
+            inheritance_group: 3
+          length(BooleanOutputs)-length(BooleanOutputs)+length(BooleanVectorOutputs)-1:
+            port_category: FullySupportedSignalValue
+            signal_value_type: matrix<bool>
+            inheritance_group: 4
           others:
             port_category: FullySupportedSignalValue
-            inheritance_group: 1
-            signal_value_type: matrix<bool>
+            signal_value_type: double
+            inheritance_group: 5

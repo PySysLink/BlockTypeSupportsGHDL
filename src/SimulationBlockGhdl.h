@@ -10,272 +10,267 @@
 #include <PySysLinkBase/PortsAndSignalValues/SignalValue.h>
 #include <PySysLinkBase/SampleTime.h>
 
-#include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <stdexcept>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include "GhdlSession.h"
 
-namespace BlockTypeSupports::GHDLSupport {
-
-class SimulationBlockGhdl : public PySysLinkBase::ISimulationBlock {
-public:
-    SimulationBlockGhdl(
-        std::map<std::string, PySysLinkBase::ConfigurationValue> configuration,
-        std::shared_ptr<PySysLinkBase::IBlockEventsHandler> eventHandler)
-        : ISimulationBlock(withPortMetadata(configuration), std::move(eventHandler)),
-          booleanInputNames_(getNames(configuration, "BooleanInputs")),
-          vectorInputNames_(getNames(configuration, "BooleanVectorInputs")),
-          booleanOutputNames_(getNames(configuration, "BooleanOutputs")),
-          vectorOutputNames_(getNames(configuration, "BooleanVectorOutputs"))
+namespace BlockTypeSupports::GHDLSupport
+{
+    // Discrete block, each sample is a clock cycle. The cycle between two time hits is simulated at the beginning of the
+    // second one, with the inputs of the first one held. So the outputs are always the ones for the current time, and an
+    // input that is registered appears at the output one sample later, like in a unit delay.
+    class SimulationBlockGhdl : public PySysLinkBase::ISimulationBlock
     {
-        const auto executable =
-            PySysLinkBase::ConfigurationValueManager::TryGetConfigurationValue<
-                std::string>("SimulationExecutable", configuration);
-        const auto simulationArguments =
-            PySysLinkBase::ConfigurationValueManager::TryGetConfigurationValue<
-                std::vector<std::string>>("SimulationArguments", configuration);
-        const auto topEntity =
-            PySysLinkBase::ConfigurationValueManager::TryGetConfigurationValue<
-                std::string>("TopEntity", configuration);
-        const auto clockPort =
-            PySysLinkBase::ConfigurationValueManager::TryGetConfigurationValue<
-                std::string>("ClockPort", configuration);
-        const auto resetPort =
-            PySysLinkBase::ConfigurationValueManager::TryGetConfigurationValue<
-                std::string>("ResetPort", configuration);
-        const auto resetActiveLevel =
-            PySysLinkBase::ConfigurationValueManager::TryGetConfigurationValue<
-                bool>("ResetActiveLevel", configuration);
-        const int resetCycles =
-            PySysLinkBase::ConfigurationValueManager::TryGetConfigurationValue<
-                int>("ResetCycles", configuration);
-        const auto vpiLibraryPath =
-            PySysLinkBase::ConfigurationValueManager::TryGetConfigurationValue<
-                std::string>("VpiLibraryPath", configuration);
+    private:
+        enum class PortKind
+        {
+            Boolean,
+            BooleanVector,
+            Unsigned,
+            Signed
+        };
 
-        session_ = std::make_unique<GhdlSession>(
-            executable, simulationArguments, topEntity, clockPort, resetPort,
-            resetActiveLevel, resetCycles, booleanInputNames_, vectorInputNames_,
-            booleanOutputNames_, vectorOutputNames_, vpiLibraryPath);
+        struct VhdlPort
+        {
+            std::string name;
+            PortKind kind;
+            int width = 1;
+        };
 
-        for (std::size_t index = 0; index < booleanInputNames_.size(); ++index) {
-            inputPorts_.push_back(std::make_shared<PySysLinkBase::InputPort>(
-                false, std::make_shared<PySysLinkBase::SignalValue<bool>>(false)));
-        }
-        for (const int width : session_->vectorInputWidths()) {
-            PySysLinkBase::BoolMatrix initialValue(
-                1, static_cast<Eigen::Index>(width));
-            initialValue.setConstant(false);
-            inputPorts_.push_back(std::make_shared<PySysLinkBase::InputPort>(
-                false,
-                std::make_shared<PySysLinkBase::SignalValue<
-                    PySysLinkBase::BoolMatrix>>(std::move(initialValue))));
-        }
-        for (std::size_t index = 0; index < booleanOutputNames_.size(); ++index) {
-            outputPorts_.push_back(std::make_shared<PySysLinkBase::OutputPort>(
-                std::make_shared<PySysLinkBase::SignalValue<bool>>(false)));
-        }
-        for (const int width : session_->vectorOutputWidths()) {
-            PySysLinkBase::BoolMatrix initialValue(
-                1, static_cast<Eigen::Index>(width));
-            initialValue.setConstant(false);
-            outputPorts_.push_back(std::make_shared<PySysLinkBase::OutputPort>(
-                std::make_shared<PySysLinkBase::SignalValue<
-                    PySysLinkBase::BoolMatrix>>(std::move(initialValue))));
-        }
+        std::vector<VhdlPort> inputs;
+        std::vector<VhdlPort> outputs;
+        std::vector<std::shared_ptr<PySysLinkBase::InputPort>> inputPorts;
+        std::vector<std::shared_ptr<PySysLinkBase::OutputPort>> outputPorts;
+        std::unique_ptr<GhdlSession> session;
+        std::shared_ptr<PySysLinkBase::SampleTime> sampleTime;
 
-        const double configuredSampleTime =
-            PySysLinkBase::ConfigurationValueManager::TryGetConfigurationValue<
-                double>("SampleTime", configuration);
-        if (!std::isfinite(configuredSampleTime) ||
-            (configuredSampleTime <= 0.0 && configuredSampleTime != -1.0)) {
-            throw std::invalid_argument(
-                "SampleTime must be greater than 0 or equal to -1 for inherited "
-                "sample time");
-        }
-        if (configuredSampleTime == -1.0) {
-            sampleTime_ = std::make_shared<PySysLinkBase::SampleTime>(
-                PySysLinkBase::SampleTimeType::inherited,
-                std::vector<PySysLinkBase::SampleTimeType>{
-                    PySysLinkBase::SampleTimeType::discrete});
-        } else {
-            sampleTime_ = std::make_shared<PySysLinkBase::SampleTime>(
-                PySysLinkBase::SampleTimeType::discrete, configuredSampleTime);
-        }
-    }
+        std::vector<std::string> inputValues;
+        bool isStarted = false;
+        double lastTime = 0.0;
 
-    const std::shared_ptr<PySysLinkBase::SampleTime> GetSampleTime() const override
-    {
-        return sampleTime_;
-    }
-
-    void SetSampleTime(
-        std::shared_ptr<PySysLinkBase::SampleTime> sampleTime) override
-    {
-        sampleTime_ = std::move(sampleTime);
-    }
-
-    std::vector<std::shared_ptr<PySysLinkBase::InputPort>> GetInputPorts() const override
-    {
-        return inputPorts_;
-    }
-
-    const std::vector<std::shared_ptr<PySysLinkBase::OutputPort>> GetOutputPorts()
-        const override
-    {
-        return outputPorts_;
-    }
-
-    const std::vector<std::shared_ptr<PySysLinkBase::OutputPort>>
-    _ComputeOutputsOfBlock(
-        const std::shared_ptr<PySysLinkBase::SampleTime> sampleTime,
-        double currentTime,
-        bool = false) override
-    {
-        if (sampleTime == nullptr || sampleTime->GetSampleTimeType() != PySysLinkBase::SampleTimeType::discrete) {
-            throw std::invalid_argument("GHDL block requires a discrete sample time");
-        }
-        const double stepSize = sampleTime->GetDiscreteSampleTime();
-        if (!std::isfinite(currentTime) || !std::isfinite(stepSize) ||
-            stepSize <= 0.0) {
-            throw std::invalid_argument("GHDL block requires finite time and a positive sample time");
-        }
-
-        if (hasStepped_) {
-            const double tolerance =
-                std::max(1e-15, 1e-9 * std::max(std::abs(currentTime), stepSize));
-            if (std::abs(currentTime - lastStepStartTime_) <= tolerance) {
-                return outputPorts_;
+        // The ports are ordered by kind
+        static std::vector<VhdlPort> GetPorts(const std::map<std::string, PySysLinkBase::ConfigurationValue>& configuration, const std::string& direction)
+        {
+            std::vector<VhdlPort> ports;
+            for (const auto& [prefix, kind] : std::vector<std::pair<std::string, PortKind>>{
+                {"Boolean", PortKind::Boolean}, {"BooleanVector", PortKind::BooleanVector}, {"Unsigned", PortKind::Unsigned}, {"Signed", PortKind::Signed}})
+            {
+                if (configuration.count(prefix + direction))
+                {
+                    for (const auto& name : PySysLinkBase::ConfigurationValueManager::TryGetConfigurationValue<std::vector<std::string>>(prefix + direction, configuration))
+                    {
+                        ports.push_back({name, kind});
+                    }
+                }
             }
-            if (std::abs(currentTime - lastStepEndTime_) > tolerance) {
-                throw std::runtime_error(
-                    "GHDL block does not support time rollback or skipped "
-                    "discrete steps");
+            return ports;
+        }
+
+        static std::vector<std::string> GetNames(const std::vector<VhdlPort>& ports)
+        {
+            std::vector<std::string> names;
+            for (const auto& port : ports)
+            {
+                names.push_back(port.name);
+            }
+            return names;
+        }
+
+        static std::map<std::string, PySysLinkBase::ConfigurationValue> AddPortTypes(std::map<std::string, PySysLinkBase::ConfigurationValue> configuration)
+        {
+            for (const std::string direction : {"Input", "Output"})
+            {
+                std::vector<std::string> types;
+                for (const auto& port : GetPorts(configuration, direction + "s"))
+                {
+                    types.push_back(port.kind == PortKind::Boolean ? "FullySupportedSignalValue.bool" : port.kind == PortKind::BooleanVector ? "FullySupportedSignalValue.matrix<bool>" : "FullySupportedSignalValue.double");
+                }
+                configuration[direction + "PortNumber"] = static_cast<int>(types.size());
+                configuration[direction + "PortTypes"] = types;
+            }
+            return configuration;
+        }
+
+        static std::shared_ptr<PySysLinkBase::SampleTime> CreateSampleTime(double period)
+        {
+            if (period == -1.0)
+            {
+                return std::make_shared<PySysLinkBase::SampleTime>(PySysLinkBase::SampleTimeType::inherited, std::vector<PySysLinkBase::SampleTimeType>{PySysLinkBase::SampleTimeType::discrete});
+            }
+            if (!std::isfinite(period) || period <= 0.0)
+            {
+                throw std::invalid_argument("SampleTime must be greater than 0 or equal to -1 for inherited sample time.");
+            }
+            return std::make_shared<PySysLinkBase::SampleTime>(PySysLinkBase::SampleTimeType::discrete, period);
+        }
+
+        static void SetWidths(std::vector<VhdlPort>& ports, const std::vector<int>& widths)
+        {
+            for (std::size_t i = 0; i < ports.size(); i++)
+            {
+                ports[i].width = widths.at(i);
+                if (ports[i].kind == PortKind::Boolean && ports[i].width != 1)
+                {
+                    throw std::invalid_argument("The VHDL port " + ports[i].name + " has " + std::to_string(ports[i].width) + " bits, so it is not a scalar boolean port");
+                }
+                // Wider integers do not fit in a double
+                if ((ports[i].kind == PortKind::Unsigned || ports[i].kind == PortKind::Signed) && ports[i].width > 53)
+                {
+                    throw std::invalid_argument("The VHDL port " + ports[i].name + " has " + std::to_string(ports[i].width) + " bits, and the maximum for numeric ports is 53");
+                }
             }
         }
 
-        std::vector<bool> booleanInputs;
-        booleanInputs.reserve(booleanInputNames_.size());
-        for (std::size_t index = 0; index < booleanInputNames_.size(); ++index) {
-            booleanInputs.push_back(
-                inputPorts_[index]
-                    ->GetValue()
-                    ->TryCastToTyped<bool>()
-                    ->GetPayload());
-        }
-
-        std::vector<std::vector<bool>> vectorInputs;
-        vectorInputs.reserve(vectorInputNames_.size());
-        for (std::size_t index = 0; index < vectorInputNames_.size(); ++index) {
-            const auto matrix =
-                inputPorts_[booleanInputNames_.size() + index]
-                    ->GetValue()
-                    ->TryCastToTyped<PySysLinkBase::BoolMatrix>()
-                    ->GetPayload();
-            const auto expectedWidth = static_cast<Eigen::Index>(
-                session_->vectorInputWidths()[index]);
-            if (matrix.rows() != 1 || matrix.cols() != expectedWidth) {
-                throw std::invalid_argument(
-                    "GHDL boolean-vector input " + vectorInputNames_[index] +
-                    " must be a 1-by-" + std::to_string(expectedWidth) +
-                    " matrix<bool>");
+        static std::shared_ptr<PySysLinkBase::UnknownTypeSignalValue> ToSignalValue(const VhdlPort& port, const std::string& bits)
+        {
+            if (port.kind == PortKind::Boolean)
+            {
+                return std::make_shared<PySysLinkBase::SignalValue<bool>>(bits == "1");
             }
-            std::vector<bool> values(static_cast<std::size_t>(expectedWidth));
-            for (Eigen::Index bit = 0; bit < expectedWidth; ++bit) {
-                values[static_cast<std::size_t>(bit)] = matrix(0, bit);
+            if (port.kind == PortKind::BooleanVector)
+            {
+                PySysLinkBase::BoolMatrix matrix(1, static_cast<Eigen::Index>(bits.size()));
+                for (std::size_t i = 0; i < bits.size(); i++)
+                {
+                    matrix(0, static_cast<Eigen::Index>(i)) = bits[i] == '1';
+                }
+                return std::make_shared<PySysLinkBase::SignalValue<PySysLinkBase::BoolMatrix>>(matrix);
             }
-            vectorInputs.push_back(std::move(values));
-        }
-
-        const auto values = session_->advance(stepSize, booleanInputs, vectorInputs);
-
-        for (std::size_t index = 0; index < values.booleanOutputs.size(); ++index) {
-            outputPorts_[index]->SetValue(
-                std::make_shared<PySysLinkBase::SignalValue<bool>>(
-                    values.booleanOutputs[index]));
-        }
-        for (std::size_t index = 0; index < values.vectorOutputs.size(); ++index) {
-            const auto& vector = values.vectorOutputs[index];
-            PySysLinkBase::BoolMatrix matrix(
-                1, static_cast<Eigen::Index>(vector.size()));
-            for (std::size_t bit = 0; bit < vector.size(); ++bit) {
-                matrix(0, static_cast<Eigen::Index>(bit)) = vector[bit];
+            double value = 0.0;
+            for (char bit : bits)
+            {
+                value = 2.0 * value + (bit == '1' ? 1.0 : 0.0);
             }
-            outputPorts_[booleanOutputNames_.size() + index]->SetValue(
-                std::make_shared<PySysLinkBase::SignalValue<
-                    PySysLinkBase::BoolMatrix>>(std::move(matrix)));
+            if (port.kind == PortKind::Signed && bits[0] == '1')
+            {
+                value -= std::ldexp(1.0, port.width);
+            }
+            return std::make_shared<PySysLinkBase::SignalValue<double>>(value);
         }
 
-        lastStepStartTime_ = currentTime;
-        lastStepEndTime_ = currentTime + stepSize;
-        hasStepped_ = true;
-        return outputPorts_;
-    }
-
-    bool _TryUpdateConfigurationValue(
-        std::string, PySysLinkBase::ConfigurationValue) override
-    {
-        return false;
-    }
-
-private:
-    static std::vector<std::string> getNames(
-        const std::map<std::string, PySysLinkBase::ConfigurationValue>& configuration,
-        const std::string& key)
-    {
-        if (configuration.find(key) == configuration.end()) {
-            return {};
+        static std::string ToBits(const VhdlPort& port, const std::shared_ptr<PySysLinkBase::UnknownTypeSignalValue>& signalValue)
+        {
+            std::string bits(port.width, '0');
+            if (port.kind == PortKind::Boolean)
+            {
+                bits[0] = signalValue->TryCastToTyped<bool>()->GetPayload() ? '1' : '0';
+            }
+            else if (port.kind == PortKind::BooleanVector)
+            {
+                const auto matrix = signalValue->TryCastToTyped<PySysLinkBase::BoolMatrix>()->GetPayload();
+                if (matrix.rows() != 1 || matrix.cols() != port.width)
+                {
+                    throw std::invalid_argument("The input " + port.name + " of the VHDL entity must be a 1-by-" + std::to_string(port.width) + " matrix, not a " +
+                        std::to_string(matrix.rows()) + "-by-" + std::to_string(matrix.cols()) + " one");
+                }
+                for (int i = 0; i < port.width; i++)
+                {
+                    bits[i] = matrix(0, i) ? '1' : '0';
+                }
+            }
+            else
+            {
+                const double value = std::round(signalValue->TryCastToTyped<double>()->GetPayload());
+                const double maximum = std::ldexp(1.0, port.kind == PortKind::Signed ? port.width - 1 : port.width) - 1.0;
+                const double minimum = port.kind == PortKind::Signed ? -maximum - 1.0 : 0.0;
+                if (!(value >= minimum && value <= maximum)) // It is also false for NaN
+                {
+                    throw std::invalid_argument("The value " + std::to_string(value) + " does not fit in the input " + port.name + " of the VHDL entity, its range is from " +
+                        std::to_string(static_cast<int64_t>(minimum)) + " to " + std::to_string(static_cast<int64_t>(maximum)));
+                }
+                const auto integer = static_cast<int64_t>(value);
+                for (int i = 0; i < port.width; i++)
+                {
+                    bits[port.width - 1 - i] = (integer >> i) & 1 ? '1' : '0';
+                }
+            }
+            return bits;
         }
-        return PySysLinkBase::ConfigurationValueManager::
-            TryGetConfigurationValue<std::vector<std::string>>(key, configuration);
-    }
 
-    static std::map<std::string, PySysLinkBase::ConfigurationValue> withPortMetadata(std::map<std::string, PySysLinkBase::ConfigurationValue> configuration)
-    {
-        const auto booleanInputs = getNames(configuration, "BooleanInputs");
-        const auto vectorInputs = getNames(configuration, "BooleanVectorInputs");
-        const auto booleanOutputs = getNames(configuration, "BooleanOutputs");
-        const auto vectorOutputs = getNames(configuration, "BooleanVectorOutputs");
+        void SetOutputs(const std::vector<std::string>& values)
+        {
+            for (std::size_t i = 0; i < this->outputs.size(); i++)
+            {
+                this->outputPorts[i]->SetValue(ToSignalValue(this->outputs[i], values[i]));
+            }
+        }
 
-        std::vector<std::string> inputTypes(
-            booleanInputs.size(), "FullySupportedSignalValue.bool");
-        inputTypes.insert(
-            inputTypes.end(), vectorInputs.size(),
-            "FullySupportedSignalValue.matrix<bool>");
-        std::vector<std::string> outputTypes(
-            booleanOutputs.size(), "FullySupportedSignalValue.bool");
-        outputTypes.insert(
-            outputTypes.end(), vectorOutputs.size(),
-            "FullySupportedSignalValue.matrix<bool>");
+    public:
+        SimulationBlockGhdl(std::map<std::string, PySysLinkBase::ConfigurationValue> configuration, std::shared_ptr<PySysLinkBase::IBlockEventsHandler> eventHandler)
+            : ISimulationBlock(AddPortTypes(configuration), eventHandler), inputs(GetPorts(configuration, "Inputs")), outputs(GetPorts(configuration, "Outputs"))
+        {
+            using PySysLinkBase::ConfigurationValueManager;
+            this->sampleTime = CreateSampleTime(ConfigurationValueManager::TryGetConfigurationValue<double>("SampleTime", configuration));
 
-        configuration["InputPortNumber"] =
-            static_cast<int>(inputTypes.size());
-        configuration["OutputPortNumber"] =
-            static_cast<int>(outputTypes.size());
-        configuration["InputPortTypes"] = std::move(inputTypes);
-        configuration["OutputPortTypes"] = std::move(outputTypes);
-        return configuration;
-    }
+            GhdlSessionConfiguration sessionConfiguration;
+            sessionConfiguration.executable = ConfigurationValueManager::TryGetConfigurationValue<std::string>("SimulationExecutable", configuration);
+            sessionConfiguration.arguments = ConfigurationValueManager::TryGetConfigurationValue<std::vector<std::string>>("SimulationArguments", configuration);
+            sessionConfiguration.vpiLibraryPath = ConfigurationValueManager::TryGetConfigurationValue<std::string>("VpiLibraryPath", configuration);
+            sessionConfiguration.topEntity = ConfigurationValueManager::TryGetConfigurationValue<std::string>("TopEntity", configuration);
+            sessionConfiguration.clockPort = ConfigurationValueManager::TryGetConfigurationValue<std::string>("ClockPort", configuration);
+            sessionConfiguration.resetPort = ConfigurationValueManager::TryGetConfigurationValue<std::string>("ResetPort", configuration);
+            sessionConfiguration.resetActiveLevel = ConfigurationValueManager::TryGetConfigurationValue<bool>("ResetActiveLevel", configuration);
+            sessionConfiguration.resetCycles = ConfigurationValueManager::TryGetConfigurationValue<int>("ResetCycles", configuration);
+            sessionConfiguration.inputs = GetNames(this->inputs);
+            sessionConfiguration.outputs = GetNames(this->outputs);
+            this->session = std::make_unique<GhdlSession>(sessionConfiguration);
 
-    std::vector<std::string> booleanInputNames_;
-    std::vector<std::string> vectorInputNames_;
-    std::vector<std::string> booleanOutputNames_;
-    std::vector<std::string> vectorOutputNames_;
-    std::vector<std::shared_ptr<PySysLinkBase::InputPort>> inputPorts_;
-    std::vector<std::shared_ptr<PySysLinkBase::OutputPort>> outputPorts_;
-    std::unique_ptr<GhdlSession> session_;
-    std::shared_ptr<PySysLinkBase::SampleTime> sampleTime_;
-    double lastStepStartTime_ = 0.0;
-    double lastStepEndTime_ = 0.0;
-    bool hasStepped_ = false;
-};
+            SetWidths(this->inputs, this->session->GetInputWidths());
+            SetWidths(this->outputs, this->session->GetOutputWidths());
+            for (const auto& port : this->inputs)
+            {
+                this->inputValues.push_back(std::string(port.width, '0'));
+                this->inputPorts.push_back(std::make_shared<PySysLinkBase::InputPort>(false, ToSignalValue(port, this->inputValues.back())));
+            }
+            for (const auto& port : this->outputs)
+            {
+                this->outputPorts.push_back(std::make_shared<PySysLinkBase::OutputPort>(ToSignalValue(port, std::string(port.width, '0'))));
+            }
+        }
 
-}  // namespace BlockTypeSupports::GHDLSupport
+        const std::shared_ptr<PySysLinkBase::SampleTime> GetSampleTime() const override { return this->sampleTime; }
+        void SetSampleTime(std::shared_ptr<PySysLinkBase::SampleTime> sampleTime) override { this->sampleTime = sampleTime; }
+        std::vector<std::shared_ptr<PySysLinkBase::InputPort>> GetInputPorts() const override { return this->inputPorts; }
+        const std::vector<std::shared_ptr<PySysLinkBase::OutputPort>> GetOutputPorts() const override { return this->outputPorts; }
 
-#endif
+        const std::vector<std::shared_ptr<PySysLinkBase::OutputPort>> _ComputeOutputsOfBlock(const std::shared_ptr<PySysLinkBase::SampleTime> sampleTime, double currentTime, bool isMinorStep) override
+        {
+            if (!this->isStarted)
+            {
+                this->isStarted = true;
+                this->SetOutputs(this->session->Start(sampleTime->GetDiscreteSampleTime()));
+            }
+            else if (currentTime > this->lastTime)
+            {
+                this->SetOutputs(this->session->Step(sampleTime->GetDiscreteSampleTime(), this->inputValues));
+            }
+            else if (currentTime < this->lastTime)
+            {
+                throw std::runtime_error("A GHDL block cannot go back in time");
+            }
+            this->lastTime = currentTime;
+            return this->outputPorts;
+        }
+
+        void UpdateStates(const std::shared_ptr<PySysLinkBase::SampleTime> sampleTime, double currentTime) override
+        {
+            for (std::size_t i = 0; i < this->inputs.size(); i++)
+            {
+                this->inputValues[i] = ToBits(this->inputs[i], this->inputPorts[i]->GetValue());
+            }
+        }
+
+        bool _TryUpdateConfigurationValue(std::string keyName, PySysLinkBase::ConfigurationValue value) override
+        {
+            return false;
+        }
+    };
+} // namespace BlockTypeSupports::GHDLSupport
+
+#endif /* BLOCK_TYPE_SUPPORTS_GHDL_SIMULATION_BLOCK_H */

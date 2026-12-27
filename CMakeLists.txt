@@ -60,35 +60,17 @@ add_subdirectory(src)
 
 include(CTest)
 if(BUILD_TESTING)
-    set(GHDL_TEST_WORK_DIR "${CMAKE_CURRENT_BINARY_DIR}/ghdl_test_work")
-    file(MAKE_DIRECTORY "${GHDL_TEST_WORK_DIR}")
-    add_custom_target(ghdl_test_design
-        COMMAND ${GHDL_EXECUTABLE} -a --std=08
-            --workdir=${GHDL_TEST_WORK_DIR}
-            ${CMAKE_CURRENT_SOURCE_DIR}/tests/ghdl_test_top.vhd
-        COMMAND ${GHDL_EXECUTABLE} -e --std=08
-            --workdir=${GHDL_TEST_WORK_DIR}
-            ghdl_test_top
-        DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/ghdl_test_top.vhd
-        VERBATIM)
-
-    add_executable(ghdl_block_test tests/ghdl_block_test.cpp)
-    add_dependencies(ghdl_block_test ghdl_test_design PySysLinkGhdlVpi)
-    target_include_directories(ghdl_block_test PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/src
-        ${PySysLinkBase_INCLUDE_DIRS})
-    target_link_libraries(ghdl_block_test PRIVATE PySysLinkBase::PySysLinkBase)
-    add_test(
-        NAME ghdl_block_test
-        COMMAND ghdl_block_test
-            ${GHDL_EXECUTABLE}
-            ${GHDL_TEST_WORK_DIR}
-            $<TARGET_FILE:PySysLinkGhdlVpi>)
+    add_subdirectory(tests)
 endif()
 
 install(DIRECTORY src/
     DESTINATION include/BlockTypeSupports/GHDLSupport
     FILES_MATCHING PATTERN "*.h")
+
+install(
+    DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/toolkit_ghdl_plugin/
+    DESTINATION ${PLUGIN_INSTALL_DIR}/toolkit_block_libraries/toolkit_ghdl_plugin
+    PATTERN "__pycache__" EXCLUDE)
 
 install(TARGETS BlockTypeSupportsGHDLSupport
     EXPORT BlockTypeSupportsGHDLSupportTargets

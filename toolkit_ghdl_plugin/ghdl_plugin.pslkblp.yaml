@@ -1,0 +1,54 @@
+pluginName: ghdl_plugin
+pluginType: highLevelBlockLibrary
+blockType: high_level
+metadata:
+  pythonFilename: ghdl_plugin.py
+blockLibraries:
+  - name: ghdl_library
+    blockTypes:
+      - name: GHDL
+        # The ports are the ones of the entity
+        configurationValues:
+          - name: VhdlFiles
+            defaultValue: []
+            type: file[]
+            metadata:
+              description: In the order in which they have to be analyzed, the top entity usually is in the last one
+              filters:
+                VHDL: [vhd, vhdl]
+          - name: TopEntity
+            defaultValue: ""
+            type: string
+            metadata:
+              description: By default, the last entity of the last file
+          - name: Generics
+            defaultValue: []
+            type: string[]
+            metadata:
+              description: Values for the generics of the top entity, like WIDTH=8
+          - name: VhdlStandard
+            defaultValue: "08"
+            type: enum
+            options: ["93", "02", "08", "19"]
+          - name: ClockPort
+            defaultValue: clk
+            type: string
+          - name: ResetPort
+            defaultValue: ""
+            type: string
+            metadata:
+              description: Only used at the beginning of the simulation (optional)
+          - name: ResetActiveLevel
+            defaultValue: true
+            type: bool
+          - name: ResetCycles
+            defaultValue: 1
+            type: int
+            min: 0
+          - name: SampleTime
+            defaultValue: -1
+            type: double
+            metadata:
+              description: Period of the clock
+        inputPortNumber: 0
+        outputPortNumber: 0
