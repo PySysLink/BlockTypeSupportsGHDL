@@ -1,12 +1,10 @@
 add_library(BlockTypeSupportsGHDLSupport SHARED
-    RegisterBlockFactories.cpp
-    LoggerInstance.cpp)
+    RegisterBlockFactories.cpp)
 
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 
 
-find_package(spdlog REQUIRED)
 find_package(yaml-cpp REQUIRED)
 
 add_library(yaml-cpp-static STATIC IMPORTED)
@@ -15,9 +13,6 @@ set_target_properties(yaml-cpp-static PROPERTIES
     IMPORTED_LOCATION "/usr/lib64/libyaml-cpp.a"
     INTERFACE_INCLUDE_DIRECTORIES "/usr/include"
 )
-
-find_package(fmt REQUIRED)
-
 
 find_package(Eigen3 REQUIRED NO_MODULE)
 
@@ -47,11 +42,12 @@ target_link_libraries(BlockTypeSupportsGHDLSupport
     PRIVATE
         PySysLinkBase::PySysLinkBase
         yaml-cpp-static
-        spdlog::spdlog_header_only
-        fmt::fmt
         Eigen3::Eigen
         ${CMAKE_DL_LIBS}
 )
+
+# The log messages
+pysyslink_link_logging(BlockTypeSupportsGHDLSupport)
 
 
 set_target_properties(BlockTypeSupportsGHDLSupport PROPERTIES 

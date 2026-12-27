@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <regex>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -25,7 +26,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#include "LoggerInstance.h"
+#include <PySysLinkBase/Logging.h>
 
 extern char** environ;
 
@@ -225,8 +226,8 @@ namespace BlockTypeSupports::GHDLSupport
                 return;
             }
             const std::string severity = std::regex_search(line, match, report) ? match[2].str() : "note";
-            const auto level = severity == "note" ? spdlog::level::info : severity == "warning" ? spdlog::level::warn : spdlog::level::err;
-            LoggerInstance::GetLogger()->log(level, "GHDL: {}", line);
+            const auto level = severity == "note" ? PSL_LEVEL_DEBUG : severity == "warning" ? PSL_LEVEL_WARNING : PSL_LEVEL_ERROR;
+            PSL_LOG(level, "plugin/ghdl", "GHDL: {}", line);
 
             this->lastOutputLines.push_back(line);
             if (this->lastOutputLines.size() > 5)
@@ -358,7 +359,9 @@ namespace BlockTypeSupports::GHDLSupport
             // The time of VHDL is a 64 bit signed integer
             if (!std::isfinite(ticks) || roundedTicks < 2.0L || roundedTicks > 9e18L)
             {
-                throw std::invalid_argument(fmt::format("The sample time {} s cannot be represented with", seconds) + " the time resolution of the GHDL simulation");
+                std::ostringstream message;
+                message << "The sample time " << seconds << " s cannot be represented with the time resolution of the GHDL simulation";
+                throw std::invalid_argument(message.str());
             }
             if (std::abs(ticks - roundedTicks) > 1e-8L * ticks)
             {

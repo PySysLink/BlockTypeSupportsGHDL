@@ -1,7 +1,6 @@
 #include <gtest/gtest.h>
 
-#include <PySysLinkBase/SpdlogManager.h>
-#include <spdlog/sinks/ostream_sink.h>
+#include <PySysLinkBase/Logging.h>
 
 #include <cmath>
 #include <filesystem>
@@ -12,11 +11,9 @@
 #include <string>
 #include <vector>
 
-#include "LoggerInstance.h"
 #include "SimulationBlockGhdl.h"
 
 using namespace PySysLinkBase;
-using BlockTypeSupports::GHDLSupport::LoggerInstance;
 using BlockTypeSupports::GHDLSupport::SimulationBlockGhdl;
 
 namespace
@@ -59,15 +56,25 @@ namespace
         return text.str();
     }
 
+    std::ostringstream loggedMessages;
+
+    [[maybe_unused]] const PslLogger testLogger = {
+        PSL_LEVEL_DEBUG,
+        [](int, const char*) { return 1; },
+        [](int level, const char* topic, const char* message) { loggedMessages << level << " " << topic << " " << message << "\n"; },
+        [](const char*) {}};
+
     class Ghdl : public testing::Test
     {
         protected:
             static constexpr double period = 1e-6;
-            std::ostringstream log;
 
             void SetUp() override
             {
-                LoggerInstance::SetLogger(std::make_shared<spdlog::logger>("test", std::make_shared<spdlog::sinks::ostream_sink_mt>(this->log)));
+                loggedMessages.str("");
+#ifndef PYSYSLINK_LOGGING_DISABLED
+                PySysLinkBase::Logging::SetLogger(&testLogger);
+#endif
             }
 
             static Configuration GetConfiguration(const std::string& design, const Configuration& changes, const Names& arguments = {})
@@ -242,8 +249,10 @@ TEST_F(Ghdl, MessagesOfTheDesign)
     this->Step(*block, 0, {Boolean(true), Boolean(false)});
     this->Step(*block, 1, {Boolean(false), Boolean(true)}); // More than the pipe can store
     this->ExpectError("the design failed", [&] { this->Step(*block, 2, {}); });
-    EXPECT_NE(this->log.str().find("message number 5000"), std::string::npos);
-    EXPECT_NE(this->log.str().find("[error] GHDL: "), std::string::npos);
+#ifndef PYSYSLINK_LOGGING_DISABLED
+    EXPECT_NE(loggedMessages.str().find("message number 5000"), std::string::npos);
+    EXPECT_NE(loggedMessages.str().find(std::to_string(PSL_LEVEL_ERROR) + " plugin/ghdl GHDL: "), std::string::npos);
+#endif
     this->ExpectError("ended before", [&] { this->Step(*block, 3, {}); });
 }
 

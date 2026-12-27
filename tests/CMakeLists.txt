@@ -9,8 +9,6 @@ set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 
 find_package(Eigen3 REQUIRED NO_MODULE)
-find_package(fmt REQUIRED)
-find_package(spdlog REQUIRED)
 
 # The executables are not created if GHDL has the mcode backend, then the tests use the ghdl command
 set(DESIGNS_BUILD_DIR "${CMAKE_CURRENT_BINARY_DIR}/designs")
@@ -34,7 +32,6 @@ add_custom_target(ghdl_test_designs DEPENDS ${DESIGN_STAMPS})
 
 add_executable(GhdlTests
     Ghdl_test.cpp
-    ${PROJECT_SOURCE_DIR}/src/LoggerInstance.cpp
 )
 target_include_directories(GhdlTests PRIVATE ${PROJECT_SOURCE_DIR}/src ${PySysLinkBase_INCLUDE_DIRS})
 target_compile_definitions(GhdlTests PRIVATE
@@ -43,7 +40,8 @@ target_compile_definitions(GhdlTests PRIVATE
     VPI_LIBRARY_PATH="$<TARGET_FILE:PySysLinkGhdlVpi>"
 )
 target_link_libraries(GhdlTests PRIVATE
-    PySysLinkBase::PySysLinkBase gtest_main spdlog::spdlog_header_only Eigen3::Eigen yaml-cpp fmt::fmt ${CMAKE_DL_LIBS})
+    PySysLinkBase::PySysLinkBase gtest_main Eigen3::Eigen yaml-cpp ${CMAKE_DL_LIBS})
+pysyslink_link_logging(GhdlTests)
 add_dependencies(GhdlTests ghdl_test_designs PySysLinkGhdlVpi)
 
 include(GoogleTest)

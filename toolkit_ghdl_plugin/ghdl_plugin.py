@@ -11,6 +11,9 @@ from pysyslink_toolkit.BlockRenderInformation import BlockRenderInformation
 from pysyslink_toolkit.HighLevelBlock import HighLevelBlock
 from pysyslink_toolkit.LowLevelBlockStructure import LowLevelBlock, LowLevelBlockStructure
 from pysyslink_toolkit.PortType import FullySupportedSignalValueType, PortType
+from pysyslink_toolkit.logs import get_logger
+
+log = get_logger("render")
 
 
 @dataclass
@@ -93,7 +96,7 @@ class GhdlPlugin(pysyslink_toolkit.BlockLibraryPlugin):
         except (OSError, ValueError) as error:
             # The block keeps its ports, so that an error while the code is edited does not remove its links. The HTML
             # of the block shows the error.
-            print(f"Unable to inspect the VHDL design of {high_level_block.label}: {error}")
+            log.warning("Unable to inspect the VHDL design of %s: %s", high_level_block.label, error)
             render_information.input_ports = high_level_block.input_ports
             render_information.output_ports = high_level_block.output_ports
             render_information.input_port_types = high_level_block.input_port_types
