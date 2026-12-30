@@ -9,59 +9,78 @@ blockLibraries:
   - name: GHDLBlocks
     blockTypes:
       - name: GHDL
+        description: >-
+          Simulates a VHDL design that is already elaborated with GHDL. It is the low level version of the GHDL block.
         configurationValues:
           - name: SimulationExecutable
             defaultValue: ""
             type: file
+            description: The elaborated design, or the ghdl command
           - name: SimulationArguments
             defaultValue: []
             type: string[]
+            description: Run options of GHDL
           - name: TopEntity
             defaultValue: ""
             type: string
+            description: Top entity of the design
           - name: ClockPort
             defaultValue: clk
             type: string
+            description: Clock of the design
           - name: ResetPort
             defaultValue: ""
             type: string
+            description: Only used at the beginning of the simulation (optional)
           - name: ResetActiveLevel
             defaultValue: true
             type: bool
+            description: true if the reset is active at high level
           - name: ResetCycles
             defaultValue: 1
             type: int
+            description: Number of clock cycles with the reset active
             min: 0
           - name: BooleanInputs
             defaultValue: []
             type: string[]
+            description: Boolean ports of the entity for the inputs
           - name: BooleanVectorInputs
             defaultValue: []
             type: string[]
+            description: Bit vector ports of the entity for the inputs
           - name: UnsignedInputs
             defaultValue: []
             type: string[]
+            description: Unsigned ports of the entity for the inputs
           - name: SignedInputs
             defaultValue: []
             type: string[]
+            description: Signed ports of the entity for the inputs
           - name: BooleanOutputs
             defaultValue: []
             type: string[]
+            description: Boolean ports of the entity for the outputs
           - name: BooleanVectorOutputs
             defaultValue: []
             type: string[]
+            description: Bit vector ports of the entity for the outputs
           - name: UnsignedOutputs
             defaultValue: []
             type: string[]
+            description: Unsigned ports of the entity for the outputs
           - name: SignedOutputs
             defaultValue: []
             type: string[]
+            description: Signed ports of the entity for the outputs
           - name: VpiLibraryPath
             defaultValue: ""
             type: file
+            description: File of the VPI module, or empty to use the installed one
           - name: SampleTime
             defaultValue: -1
             type: double
+            description: Period of the clock
         inputPortNumber: length(BooleanInputs) + length(BooleanVectorInputs) + length(UnsignedInputs) + length(SignedInputs)
         outputPortNumber: length(BooleanOutputs) + length(BooleanVectorOutputs) + length(UnsignedOutputs) + length(SignedOutputs)
         inputPortTypes:

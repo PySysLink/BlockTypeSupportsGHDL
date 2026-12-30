@@ -7,6 +7,9 @@ blockLibraries:
   - name: ghdl_library
     blockTypes:
       - name: GHDL
+        description: >-
+          Simulates a digital design written in VHDL with GHDL, together with the rest of the model. The ports are the
+          ones of the top entity, except its clock and reset, and each sample is a clock cycle.
         # The ports are the ones of the entity
         configurationValues:
           - name: VhdlFiles
@@ -33,6 +36,7 @@ blockLibraries:
           - name: ClockPort
             defaultValue: clk
             type: string
+            description: Clock of the design
           - name: ResetPort
             defaultValue: ""
             type: string
@@ -41,9 +45,11 @@ blockLibraries:
           - name: ResetActiveLevel
             defaultValue: true
             type: bool
+            description: true if the reset is active at high level
           - name: ResetCycles
             defaultValue: 1
             type: int
+            description: Number of clock cycles with the reset active
             min: 0
           - name: SampleTime
             defaultValue: -1
