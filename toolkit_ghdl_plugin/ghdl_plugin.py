@@ -45,8 +45,7 @@ class GhdlPlugin(pysyslink_toolkit.BlockLibraryPlugin):
         entity, inputs, outputs = self._inspect_design(high_level_block, files)
         if (len(inputs), len(outputs)) != (high_level_block.input_ports, high_level_block.output_ports):
             raise ValueError(
-                f"The ports of the VHDL entity {entity} changed, reload the system to update the block "
-                f"{high_level_block.label}"
+                f"The ports of the VHDL entity {entity} changed, reload the system to update the block"
             )
         executable, arguments = self._build_design(high_level_block, files, entity, pslk_path)
 
@@ -96,7 +95,7 @@ class GhdlPlugin(pysyslink_toolkit.BlockLibraryPlugin):
         except (OSError, ValueError) as error:
             # The block keeps its ports, so that an error while the code is edited does not remove its links. The HTML
             # of the block shows the error.
-            log.warning("Unable to inspect the VHDL design of %s: %s", high_level_block.label, error)
+            log.warning("Unable to inspect the VHDL design of block %s: %s", high_level_block.description, error)
             render_information.input_ports = high_level_block.input_ports
             render_information.output_ports = high_level_block.output_ports
             render_information.input_port_types = high_level_block.input_port_types
@@ -149,7 +148,7 @@ class GhdlPlugin(pysyslink_toolkit.BlockLibraryPlugin):
             for path in self._get_property_value(block, "VhdlFiles") if path
         ]
         if not files:
-            raise ValueError(f"The block {block.label} has no VhdlFiles")
+            raise ValueError("The block has no VhdlFiles")
         for path in files:
             if not path.is_file():
                 raise FileNotFoundError(f"VHDL file not found: {path}")
@@ -168,7 +167,7 @@ class GhdlPlugin(pysyslink_toolkit.BlockLibraryPlugin):
             )
         ]
         if not special_ports[0]:
-            raise ValueError(f"The block {block.label} has no ClockPort")
+            raise ValueError("The block has no ClockPort")
         input_names = {port.name.lower() for port in ports if port.is_input}
         for name in filter(None, special_ports):
             if name.lower() not in input_names:
@@ -243,7 +242,7 @@ class GhdlPlugin(pysyslink_toolkit.BlockLibraryPlugin):
         generics = self._get_property_value(block, "Generics")
         for generic in generics:
             if re.fullmatch(r"\w+=.*", generic) is None:
-                raise ValueError(f"Wrong value in the Generics of the block {block.label}, it must be like NAME=VALUE: {generic}")
+                raise ValueError(f"Wrong value in the Generics, it must be like NAME=VALUE: {generic}")
 
         build_directory = self._get_build_directory(block, pslk_path)
         shutil.rmtree(build_directory, ignore_errors=True)
